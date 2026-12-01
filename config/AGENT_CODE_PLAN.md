@@ -1,10 +1,10 @@
-# Plan de Ejecución de Código: Fase 1 — Persistencia y Modelos (VialSafe)
+# Plan de Ejecución de Código: Fase 1 — Persistencia, Ingesta y Normalización (VialSafe)
 
 ## 1. Rol y Contexto del Proyecto
 - **Proyecto:** VialSafe (Aplicación Full Stack sensible al contexto para seguridad vial en Madrid).
 - **Stack Obligatorio:** MongoDB Atlas (Mongoose), Express.js, React.js, Node.js (Pila MERN).
 - **Responsable de este plan:** Carlos.
-- **Límite de alcance (CRÍTICO):** Trabajar únicamente en `/backend` para los modelos `User.js`, `TrafficSensor.js` (o `RiskZone.js`), la conexión a Atlas y el script de ingesta de sensores. **NO crear ni modificar** `Accident.js` ni `Fine.js` (asignados a Alex).
+- **Alcance (actualizado 2026-12-01):** Carlos asume **toda la persistencia e ingesta**: modelos `User.js`, `TrafficSensor.js`, `Accident.js` y `Fine.js`, conexión a Atlas y scripts `seedSensors.js`, `seedAccidents.js` y `seedFines.js`. **La restricción anterior sobre los archivos de Alex queda levantada.** No se leen CSV locales: los datasets en bruto ya están en Atlas.
 
 ---
 
@@ -16,6 +16,14 @@ Actualiza este bloque marcando con `[x]` cada paso completado y verificado:
 - [x] **Paso 3 — Modelo de Usuarios (`/backend/models/User.js`):** Esquema Mongoose con hash automático de contraseñas (`bcryptjs`) y método de validación.
 - [x] **Paso 4 — Modelo de Sensores de Tráfico (`/backend/models/TrafficSensor.js`):** Esquema Mongoose con coordenadas GeoJSON e índice geoespacial `2dsphere`.
 - [x] **Paso 5 — Script de Data Seeding (`/backend/seeds/seedSensors.js`):** Lectura de la colección `Anthem_CTC_PuntoMedidaTrafico` en MongoDB Atlas e inserción/actualización masiva en `trafficsensors`.
+
+### Fase 1.5 — Ingesta completa (Carlos, cambio de alcance)
+
+- [x] **Paso 6 — Actualización de agentes y memoria:** `AGENTS.md`, `.opencode/agents/db-architect.md`, este plan y `config/AGENT_STATE.json` reflejan el nuevo alcance.
+- [x] **Paso 7 — Inspección de MongoDB Atlas:** listar colecciones, muestrear accidentes y multas y determinar el formato de coordenadas.
+- [x] **Paso 8 — Revisión de modelos `Accident.js` y `Fine.js`:** identificador único y `location` GeoJSON con índice `2dsphere`.
+- [x] **Paso 9 — Scripts de normalización `seedAccidents.js` y `seedFines.js`:** cursor, limpieza, conversión UTM→WGS84, `bulkWrite` con upsert.
+- [x] **Paso 10 — Ejecución y cierre:** ejecutar seeds, verificar conteos e índices y marcar la fase completa.
 
 ---
 
@@ -70,3 +78,19 @@ Actualiza este bloque marcando con `[x]` cada paso completado y verificado:
 ## 4. Reglas de Ejecución para el Agente
 1. **Paso a paso:** Ejecuta un paso del checklist a la vez, comprueba que no hay errores de sintaxis ni de ejecución, marca la casilla `[x]` en este archivo y pasa al siguiente.
 2. **Validación:** Antes de dar por terminado un modelo o script, verifica su funcionamiento ejecutando una prueba rápida con Node.js contra MongoDB Atlas.
+
+---
+
+## 5. Cierre de la Fase 1 — Parte de Alex (corregida y verificada)
+
+- **Motivo:** los seeds originales no cargaban datos (nombre de colección erróneo, filtro `^Multas` sin coincidencia y coordenadas UTM tratadas como lat/lon).
+- **Correcciones aplicadas:**
+  - `Anthem_CTC_Accidentalidad` como fuente real de accidentes.
+  - Patrón `Anthem_CTC_Multas*` para las colecciones de multas.
+  - Conversión UTM 30N (EPSG:25830) → WGS84 en `backend/utils/utmToWgs84.js`.
+  - Mapeo de campos reales: `lesividad`, `estado_meteorológico`, `CALIFICACION`, `PUNTOS`, `IMP_BOL`, `HECHO-BOL`, `LUGAR`, `MES`/`ANIO` y `HORA` decimal.
+  - Normalización de claves con espacios (`COORDENADA-Y`).
+  - `Fine` ampliado con `qualification` y `points`.
+- **Resultado verificado:** `accidents` = 32.423 docs y `fines` = 176.759 docs, sin duplicados, con `location_2dsphere` activo, GeoJSON `[longitud, latitud]` dentro de Madrid y seeds idempotentes.
+- **Cuota M0:** `Anthem_CTC_Traffic_XXX` reducida de 988.000 a 247.181 documentos (se conservan las muestras horarias) para liberar ~120 MB, sin eliminar la colección.
+- **Test automático:** `backend/tests/phase1.test.js` (`npm run test:phase1`) valida conexión, esquemas, conversión UTM, hashes, conteos, índices `2dsphere`, GeoJSON, duplicados y consultas `$near`. Resultado: **24/24 PASS**.

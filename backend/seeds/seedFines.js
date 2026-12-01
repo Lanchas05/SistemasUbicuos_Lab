@@ -1,10 +1,15 @@
 const mongoose = require('mongoose');
 const connectDB = require('../config/db');
 const Fine = require('../models/Fine');
+const { utmToWgs84 } = require('../utils/utmToWgs84');
 
-const SOURCE_COLLECTION_PATTERN = /^Multas(?:_|$)/i;
+// Colecciones reales del dataset: Anthem_CTC_Multas_XXX (puede haber varias).
+const SOURCE_COLLECTION_PATTERN = /^Anthem_CTC_Multas/i;
 const BATCH_SIZE = 1000;
 
+/**
+ * Devuelve el primer valor no nulo de una lista de posibles nombres de campo.
+ */
 const firstValue = (document, fieldNames) => {
   for (const fieldName of fieldNames) {
     if (document[fieldName] !== undefined && document[fieldName] !== null) {
@@ -15,109 +20,131 @@ const firstValue = (document, fieldNames) => {
   return undefined;
 };
 
+/**
+ * Busca una clave ignorando espacios sobrantes del dataset:
+ * "COORDENADA-Y                    " -> "COORDENADA-Y".
+ */
+const findKey = (document, expectedKey) => {
+  const normalized = expectedKey.toUpperCase();
+
+  return Object.keys(document).find(
+    (key) => key.trim().toUpperCase() === normalized
+  );
+};
+
+/**
+ * Texto limpio: recorta espacios y descarta los "null" textuales del dataset.
+ */
 const toText = (value) => {
   if (value === undefined || value === null) {
     return undefined;
   }
 
   const text = String(value).trim();
-  return text.length > 0 ? text : undefined;
+
+  if (text === '' || text.toLowerCase() === 'null') {
+    return undefined;
+  }
+
+  return text;
 };
 
-const toFiniteNumber = (value) => {
+/**
+ * El _id del dataset viene como string entre comillas (\"6afc...\").
+ */
+const cleanId = (value) => String(value).trim().replace(/^"+|"+$/g, '');
+
+const toNonNegativeNumber = (value) => {
   if (value === undefined || value === null || String(value).trim() === '') {
-    return null;
+    return undefined;
   }
 
-  const number = Number(value);
-  return Number.isFinite(number) ? number : null;
+  const number = Number(String(value).trim().replace(',', '.'));
+  return Number.isFinite(number) && number >= 0 ? number : undefined;
 };
 
-const toDate = (value) => {
-  if (value === undefined || value === null || value === '') {
+/**
+ * Construye una fecha a partir de MES (1-12) y ANIO del dataset.
+ */
+const toDateFromParts = (month, year) => {
+  const monthNumber = toNonNegativeNumber(month);
+  const yearNumber = toNonNegativeNumber(year);
+
+  if (monthNumber === undefined || yearNumber === undefined) {
     return undefined;
   }
 
-  if (value instanceof Date) {
-    return Number.isNaN(value.getTime()) ? undefined : value;
-  }
-
-  const dateText = String(value).trim();
-  const spanishDate = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(dateText);
-
-  if (spanishDate) {
-    const day = Number(spanishDate[1]);
-    const month = Number(spanishDate[2]);
-    const year = Number(spanishDate[3]);
-    const date = new Date(Date.UTC(year, month - 1, day));
-
-    if (
-      date.getUTCFullYear() === year &&
-      date.getUTCMonth() === month - 1 &&
-      date.getUTCDate() === day
-    ) {
-      return date;
-    }
-
-    return undefined;
-  }
-
-  const date = new Date(value);
+  const date = new Date(Date.UTC(yearNumber, monthNumber - 1, 1));
   return Number.isNaN(date.getTime()) ? undefined : date;
 };
 
-const toFine = (raw, sourceCollection) => {
-  const longitude = toFiniteNumber(
-    firstValue(raw, ['longitud', 'longitude', 'LONGITUD', 'LONGITUDE'])
-  );
-  const latitude = toFiniteNumber(
-    firstValue(raw, ['latitud', 'latitude', 'LATITUD', 'LATITUDE'])
-  );
-  const hasValidLocation =
-    longitude !== null &&
-    latitude !== null &&
-    longitude >= -180 &&
-    longitude <= 180 &&
-    latitude >= -90 &&
-    latitude <= 90;
+/**
+ * El dataset guarda la hora como decimal de hora (7.4 -> 07:24:00).
+ */
+const toTimeFromDecimal = (value) => {
+  const hours = toNonNegativeNumber(value);
 
-  if (!hasValidLocation || raw._id === undefined || raw._id === null) {
+  if (hours === undefined || hours >= 24) {
+    return undefined;
+  }
+
+  const wholeHours = Math.floor(hours);
+  const minutes = Math.round((hours - wholeHours) * 60);
+
+  const pad = (number) => String(number).padStart(2, '0');
+
+  if (minutes === 60) {
+    return `${pad(wholeHours + 1)}:00:00`;
+  }
+
+  return `${pad(wholeHours)}:${pad(minutes)}:00`;
+};
+
+/**
+ * Transforma un documento crudo de multas en un Fine normalizado.
+ */
+const toFine = (raw, sourceCollection) => {
+  const xKey = findKey(raw, 'COORDENADA-X');
+  const yKey = findKey(raw, 'COORDENADA-Y');
+  const coordinates = xKey && yKey ? utmToWgs84(raw[xKey], raw[yKey]) : null;
+
+  if (!coordinates || raw._id === undefined || raw._id === null) {
+    return null;
+  }
+
+  const fineId = cleanId(raw._id);
+
+  if (fineId === '') {
     return null;
   }
 
   const fine = {
-    fineId: `${sourceCollection}:${String(raw._id)}`,
+    fineId: `${sourceCollection}:${fineId}`,
     location: {
       type: 'Point',
-      coordinates: [longitude, latitude]
+      coordinates
     }
   };
 
-  const date = toDate(firstValue(raw, ['fecha', 'date']));
-  const time = toText(firstValue(raw, ['hora', 'time']));
-  const district = toText(firstValue(raw, ['distrito', 'district']));
-  const address = toText(
-    firstValue(raw, ['localizacion', 'localización', 'direccion', 'dirección', 'address'])
-  );
-  const violationCode = toText(
-    firstValue(raw, ['cod_infraccion', 'codigo_infraccion', 'código_infracción', 'violationCode'])
-  );
-  const description = toText(
-    firstValue(raw, ['descripcion', 'descripción', 'motivo', 'description'])
-  );
-  const amount = toFiniteNumber(firstValue(raw, ['importe', 'cuantia', 'cuantía', 'amount']));
-  const vehicleType = toText(
-    firstValue(raw, ['tipo_vehiculo', 'tipo_vehículo', 'vehicleType'])
-  );
+  const date = toDateFromParts(raw.MES, raw.ANIO);
+  const time = toTimeFromDecimal(raw.HORA);
+  const address = toText(raw.LUGAR);
+  const qualification = toText(raw.CALIFICACION);
+  const description = toText(firstValue(raw, ['HECHO-BOL', 'HECHO_BOL', 'HECHO']));
+  const amount = toNonNegativeNumber(firstValue(raw, ['IMP_BOL', 'IMPORTE']));
+  const points = toNonNegativeNumber(firstValue(raw, ['PUNTOS']));
+  const discount = toText(firstValue(raw, ['DESCUENTO', 'discount']));
+  const complainant = toText(firstValue(raw, ['DENUNCIANTE', 'complainant']));
 
   if (date !== undefined) fine.date = date;
   if (time !== undefined) fine.time = time;
-  if (district !== undefined) fine.district = district;
   if (address !== undefined) fine.address = address;
-  if (violationCode !== undefined) fine.violationCode = violationCode;
+  if (qualification !== undefined) fine.qualification = qualification;
   if (description !== undefined) fine.description = description;
-  if (amount !== null && amount >= 0) fine.amount = amount;
-  if (vehicleType !== undefined) fine.vehicleType = vehicleType;
+  if (amount !== undefined) fine.amount = amount;
+  if (points !== undefined) fine.points = points;
+  if (discount !== undefined) fine.discount = discount;
+  if (complainant !== undefined) fine.complainant = complainant;
 
   return fine;
 };
@@ -135,8 +162,10 @@ const seedFines = async () => {
       .sort((left, right) => left.localeCompare(right));
 
     if (collectionNames.length === 0) {
-      throw new Error('No se encontraron colecciones fuente con el prefijo Multas');
+      throw new Error('No se encontraron colecciones fuente Anthem_CTC_Multas*');
     }
+
+    await Fine.syncIndexes();
 
     let batch = [];
     let read = 0;
@@ -180,15 +209,16 @@ const seedFines = async () => {
         if (batch.length >= BATCH_SIZE) {
           await flushBatch();
 
-          if (read % 10000 === 0) {
-            console.log(`Procesados ${read} (insertados: ${inserted}, actualizados: ${updated})`);
+          if (read % 20000 === 0) {
+            console.log(`   ... procesados ${read} (insertados: ${inserted}, actualizados: ${updated})`);
           }
         }
       }
     }
 
     await flushBatch();
-    await Fine.syncIndexes();
+
+    const total = await Fine.countDocuments();
 
     console.log('\n===== RESUMEN DEL SEEDING DE MULTAS =====');
     console.log(`Colecciones fuente: ${collectionNames.join(', ')}`);
@@ -196,13 +226,14 @@ const seedFines = async () => {
     console.log(`Descartados:        ${skipped}`);
     console.log(`Insertados:         ${inserted}`);
     console.log(`Actualizados:       ${updated}`);
-    console.log('Índices de Fine sincronizados');
+    console.log(`Total en fines:     ${total}`);
   } finally {
     await mongoose.connection.close();
+    console.log('🔒 Conexión cerrada correctamente');
   }
 };
 
 seedFines().catch((error) => {
-  console.error('Error en el seeding de multas:', error.message);
+  console.error('❌ Error en el seeding de multas:', error.message);
   process.exitCode = 1;
 });

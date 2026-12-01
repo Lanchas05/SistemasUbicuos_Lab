@@ -3,8 +3,8 @@
     "name": "VialSafe",
     "stack": "MERN",
     "repository": "SistemasUbicuos_Lab",
-    "current_phase": 1,
-    "phase_name": "Persistencia, Modelos Mongoose y Data Seeding"
+    "current_phase": "1.5",
+    "phase_name": "Ingesta y Normalización completa de datos (sensores, accidentes y multas)"
   },
   "team": {
     "active_user": "Carlos",
@@ -14,15 +14,24 @@
         "backend/config/db.js",
         "backend/models/User.js",
         "backend/models/TrafficSensor.js",
-        "backend/seeds/seedSensors.js"
-      ],
-      "alex_restricted": [
         "backend/models/Accident.js",
         "backend/models/Fine.js",
+        "backend/seeds/seedSensors.js",
         "backend/seeds/seedAccidents.js",
-        "backend/seeds/seedFines.js"
+        "backend/seeds/seedFines.js",
+        "backend/utils/utmToWgs84.js"
+      ],
+      "alex_restricted": [],
+      "alex_scope": [
+        "frontend React",
+        "mapas y heatmaps",
+        "endpoints de consulta para visualizacion"
       ]
     }
+  },
+  "scope_change": {
+    "date": "2026-12-01",
+    "description": "Carlos asume toda la ingesta y normalizacion. Se levanta la restriccion sobre Accident.js, Fine.js, seedAccidents.js y seedFines.js."
   },
   "environment": {
     "mongodb_atlas_created": true,
@@ -31,69 +40,154 @@
     "required_packages": [
       "mongoose",
       "dotenv",
-      "bcryptjs"
+      "bcryptjs",
+      "proj4"
     ],
-    "dataset_sensors_ready": true,
-    "dataset_path": "MongoDB Atlas -> Vialsafe.Anthem_CTC_PuntoMedidaTrafico",
-    "sensors_seeded": 4373,
-    "sensors_source_valid": 4373,
-    "sensors_source_empty_docs": 49459
+    "dataset_sources": {
+      "sensors": "Anthem_CTC_PuntoMedidaTrafico",
+      "accidents": "Anthem_CTC_Accidentalidad",
+      "fines": "Anthem_CTC_Multas_XXX"
+    },
+    "normalized_collections": [
+      "trafficsensors",
+      "accidents",
+      "fines",
+      "users"
+    ],
+    "counts": {
+      "trafficsensors": 4373,
+      "accidents": 32423,
+      "fines": 176759,
+      "users": 0
+    },
+    "coordinate_format": "UTM 30N (EPSG:25830) en las fuentes; se normaliza a WGS84 [longitud, latitud] con proj4"
   },
   "tasks": [
     {
       "id": "step_1_env_deps",
       "title": "Verificar package.json, dependencias y .env con DB_URI",
-      "status": "completed",
-      "target_files": [
-        "backend/package.json",
-        "backend/.env",
-        ".gitignore"
-      ]
+      "status": "completed"
     },
     {
       "id": "step_2_db_connection",
       "title": "Implementar y probar conexión a MongoDB Atlas",
-      "status": "completed",
-      "target_files": [
-        "backend/config/db.js"
-      ]
+      "status": "completed"
     },
     {
       "id": "step_3_model_user",
       "title": "Crear modelo User con hash bcryptjs y validación",
-      "status": "completed",
-      "target_files": [
-        "backend/models/User.js"
-      ]
+      "status": "completed"
     },
     {
       "id": "step_4_model_sensor",
       "title": "Crear modelo TrafficSensor con GeoJSON e índice 2dsphere",
-      "status": "completed",
-      "target_files": [
-        "backend/models/TrafficSensor.js"
-      ]
+      "status": "completed"
     },
     {
       "id": "step_5_seed_sensors",
       "title": "Desarrollar y ejecutar script de carga masiva de sensores",
+      "status": "completed"
+    },
+    {
+      "id": "step_6_update_memory",
+      "title": "Actualizar AGENTS.md, agente db-architect, plan y estado al nuevo alcance",
       "status": "completed",
       "target_files": [
-        "backend/seeds/seedSensors.js"
+        "AGENTS.md",
+        ".opencode/agents/db-architect.md",
+        "config/AGENT_CODE_PLAN.md",
+        "config/AGENT_STATE.json"
       ]
+    },
+    {
+      "id": "step_7_inspect_atlas",
+      "title": "Inspeccionar colecciones de Atlas y formato de coordenadas de accidentes y multas",
+      "status": "completed",
+      "target_files": [],
+      "result": {
+        "accident_source": "Anthem_CTC_Accidentalidad",
+        "accident_docs": 32431,
+        "accident_with_utm": 32429,
+        "fine_source": "Anthem_CTC_Multas_XXX",
+        "fine_docs": 176762,
+        "fine_with_utm": 176759,
+        "coordinate_format": "UTM 30N (EPSG:25830) en ambas fuentes; accidentes con coma decimal en string, multas con clave 'COORDENADA-Y' con espacios finales",
+        "requires_proj4": true
+      }
+    },
+    {
+      "id": "step_8_review_models",
+      "title": "Revisar/crear Accident.js y Fine.js con identificador único y location 2dsphere",
+      "status": "completed",
+      "target_files": [
+        "backend/models/Accident.js",
+        "backend/models/Fine.js"
+      ],
+      "result": {
+        "accidentId": "String required unique + location Point 2dsphere",
+        "accident_new_fields": [
+          "numExpediente",
+          "districtCode",
+          "personType",
+          "ageRange",
+          "sex",
+          "lesionCode",
+          "alcoholPositive",
+          "drugPositive"
+        ],
+        "fineId": "String required unique + location Point 2dsphere",
+        "fine_new_fields": [
+          "qualification",
+          "points",
+          "discount",
+          "complainant"
+        ]
+      }
+    },
+    {
+      "id": "step_9_normalization_scripts",
+      "title": "Revisar/crear seedAccidents.js y seedFines.js con cursor, UTM->WGS84 y upsert",
+      "status": "completed",
+      "target_files": [
+        "backend/seeds/seedAccidents.js",
+        "backend/seeds/seedFines.js",
+        "backend/utils/utmToWgs84.js"
+      ],
+      "result": "Scripts compilan; cursor + bulkWrite(upsert) + syncIndexes + close; mapeo ampliado a todos los campos reales"
+    },
+    {
+      "id": "step_10_execute_verify",
+      "title": "Ejecutar seeds, verificar conteos e índices y cerrar la fase",
+      "status": "completed",
+      "target_files": [
+        "config/AGENT_STATE.json"
+      ],
+      "result": {
+        "trafficsensors": 4373,
+        "accidents": 32423,
+        "fines": 176759,
+        "geo_indexes": "location_2dsphere activo en trafficsensors, accidents y fines",
+        "duplicates": 0,
+        "quota_free_mb": 26.9
+      }
     }
   ],
   "next_action": null,
   "phase_status": "completed",
   "notes": [
-    "No modificar ni crear archivos asignados a Alex.",
-    "Recordar orden estricto GeoJSON: [longitud, latitud].",
-    "Paso 2 verificado: conexión OK a MongoDB Atlas (base de datos 'Vialsafe'; MongoDB distingue mayúsculas: 'vialsafe' daba error de conflicto).",
-    "Paso 3 verificado: hash bcrypt (60 chars), comparePassword OK, hash intacto al actualizar otros campos.",
-    "Paso 4 verificado: insert + consulta $near por proximidad y rechazo de coordenadas inválidas.",
-    "Paso 5 verificado: seeding desde Atlas completado e idempotente. 4373 sensores en 'trafficsensors', índice 2dsphere activo.",
-    "AVISO: Anthem_CTC_PuntoMedidaTrafico tiene 53832 documentos, pero 49459 están vacíos (solo _id, sin id/nombre/coordenadas). Solo 4373 son registros válidos; el seed los descarta y los contabiliza.",
-    "La base 'Vialsafe' también contiene otras colecciones crudas de Madrid (Callejero, Accidentalidad, BicicletasAforo, Multas_XXX, PeatonesAforo).",
-    "Fase 1 (Persistencia y Modelos) finalizada. Siguiente fase pendiente de definir: API REST (Express) y frontend React."
+    "Cambio de alcance 2026-12-01: Carlos es responsable de los tres datasets; sin archivos vetados.",
+    "Los datasets en bruto ya estan en Atlas; no se leen CSV locales.",
+    "Orden estricto GeoJSON: [longitud, latitud].",
+    "Conversión UTM 30N (EPSG:25830) -> WGS84 mediante backend/utils/utmToWgs84.js (proj4).",
+    "Cuota M0: Anthem_CTC_Traffic_XXX se redujo de 988000 a 247181 documentos (solo muestras horarias) para liberar ~120 MB; no se elimino.",
+    "Los seeds existentes ya fueron ejecutados una vez: trafficsensors=4373, accidents=32423, fines=176759. Deben re-ejecutarse solo con confirmacion explicita.",
+    "2026-12-01: seedAccidents re-ejecutado con los campos nuevos. 32423 documentos actualizados, 6 descartados, indice accidentId_1 [unique] y location_2dsphere activos, 0 duplicados y 0 coordenadas invalidas.",
+    "Pendiente inmediato: re-ejecutar seedFines (176759 docs) tras confirmacion del usuario.",
+    "Cuota tras accidentes: dataSize 398.0 MB + indexSize 81.1 MB = 479.1 MB de 512 MB (~33 MB libres).",
+    "2026-12-01: seedFines re-ejecutado. 176759 documentos (33759 actualizados en esta pasada, 3 descartados), indice fineId_1 [unique] y location_2dsphere activos, 0 duplicados, 0 coordenadas invalidas y discount/complainant presentes en el 100%.",
+    "Verificacion final Fase 1.5: trafficsensors=4373, accidents=32423, fines=176759; 2dsphere activo en las tres; cuota 407.3 MB datos + 77.8 MB indices (~26.9 MB libres).",
+    "Fase 1.5 COMPLETADA. Siguiente fase: API REST con Express y frontend React (mapas/heatmaps de Alex).",
+    "Test de integracion anadido: backend/tests/phase1.test.js (npm run test:phase1). 24/24 PASS el 2026-12-01; cubre conexion, esquemas, UTM, hashes, conteos, indices 2dsphere, GeoJSON, duplicados, $near y mapeo de campos.",
+    "Siguiente fase tras el cierre: API REST con Express y frontend React."
   ]
 }

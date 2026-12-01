@@ -3,8 +3,13 @@ const mongoose = require('mongoose');
 const accidentSchema = new mongoose.Schema({
   accidentId: {
     type: String,
-    trim: true,
-    index: true
+    required: [true, 'El identificador del accidente es obligatorio'],
+    unique: true,
+    trim: true
+  },
+  numExpediente: {
+    type: String,
+    trim: true
   },
   date: {
     type: Date
@@ -16,6 +21,9 @@ const accidentSchema = new mongoose.Schema({
   district: {
     type: String,
     trim: true
+  },
+  districtCode: {
+    type: Number
   },
   address: {
     type: String,
@@ -37,6 +45,30 @@ const accidentSchema = new mongoose.Schema({
     type: String,
     trim: true
   },
+  personType: {
+    type: String,
+    trim: true
+  },
+  ageRange: {
+    type: String,
+    trim: true
+  },
+  sex: {
+    type: String,
+    trim: true
+  },
+  lesionCode: {
+    type: String,
+    trim: true
+  },
+  alcoholPositive: {
+    type: String,
+    trim: true
+  },
+  drugPositive: {
+    type: String,
+    trim: true
+  },
   injuries: {
     type: Number,
     min: 0
@@ -49,7 +81,8 @@ const accidentSchema = new mongoose.Schema({
     type: {
       type: String,
       enum: ['Point'],
-      required: true
+      required: true,
+      default: 'Point'
     },
     coordinates: {
       type: [Number],
