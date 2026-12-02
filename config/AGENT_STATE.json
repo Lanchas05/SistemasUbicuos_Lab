@@ -3,11 +3,11 @@
     "name": "VialSafe",
     "stack": "MERN",
     "repository": "SistemasUbicuos_Lab",
-    "current_phase": "1.5",
-    "phase_name": "Ingesta y Normalización completa de datos (sensores, accidentes y multas)"
+    "current_phase": "3",
+    "phase_name": "Back-end Express API, autenticación JWT y motor de cálculo de riesgo contextual"
   },
   "team": {
-    "active_user": "Carlos",
+    "active_user": "Kike",
     "teammate": "Alex",
     "ownership": {
       "carlos": [
@@ -25,7 +25,8 @@
       "alex_scope": [
         "frontend React",
         "mapas y heatmaps",
-        "endpoints de consulta para visualizacion"
+        "endpoints de consulta para visualizacion",
+        "backend Express API, autenticacion JWT y calculo de riesgo contextual"
       ]
     }
   },
@@ -41,7 +42,10 @@
       "mongoose",
       "dotenv",
       "bcryptjs",
-      "proj4"
+      "proj4",
+      "express",
+      "cors",
+      "jsonwebtoken"
     ],
     "dataset_sources": {
       "sensors": "Anthem_CTC_PuntoMedidaTrafico",
@@ -170,9 +174,25 @@
         "duplicates": 0,
         "quota_free_mb": 26.9
       }
+    },
+    {
+      "id": "step_11_backend_api_phase3",
+      "title": "Completar API Express, autenticacion JWT y calculo contextual de riesgo",
+      "status": "completed",
+      "completed_by": "Alex",
+      "target_files": [
+        "backend/server.js",
+        "backend/controllers/authController.js",
+        "backend/controllers/riskController.js",
+        "backend/middleware/authMiddleware.js",
+        "backend/routes/authRoutes.js",
+        "backend/routes/riskRoutes.js",
+        "backend/tests/phase3.test.js"
+      ],
+      "result": "Endpoints auth y riesgo protegidos; consultas geoespaciales con $near; pruebas phase3 1/1 PASS"
     }
   ],
-  "next_action": null,
+  "next_action": "Kike puede comenzar la Fase 4.",
   "phase_status": "completed",
   "notes": [
     "Cambio de alcance 2026-12-01: Carlos es responsable de los tres datasets; sin archivos vetados.",
@@ -182,12 +202,11 @@
     "Cuota M0: Anthem_CTC_Traffic_XXX se redujo de 988000 a 247181 documentos (solo muestras horarias) para liberar ~120 MB; no se elimino.",
     "Los seeds existentes ya fueron ejecutados una vez: trafficsensors=4373, accidents=32423, fines=176759. Deben re-ejecutarse solo con confirmacion explicita.",
     "2026-12-01: seedAccidents re-ejecutado con los campos nuevos. 32423 documentos actualizados, 6 descartados, indice accidentId_1 [unique] y location_2dsphere activos, 0 duplicados y 0 coordenadas invalidas.",
-    "Pendiente inmediato: re-ejecutar seedFines (176759 docs) tras confirmacion del usuario.",
     "Cuota tras accidentes: dataSize 398.0 MB + indexSize 81.1 MB = 479.1 MB de 512 MB (~33 MB libres).",
     "2026-12-01: seedFines re-ejecutado. 176759 documentos (33759 actualizados en esta pasada, 3 descartados), indice fineId_1 [unique] y location_2dsphere activos, 0 duplicados, 0 coordenadas invalidas y discount/complainant presentes en el 100%.",
     "Verificacion final Fase 1.5: trafficsensors=4373, accidents=32423, fines=176759; 2dsphere activo en las tres; cuota 407.3 MB datos + 77.8 MB indices (~26.9 MB libres).",
-    "Fase 1.5 COMPLETADA. Siguiente fase: API REST con Express y frontend React (mapas/heatmaps de Alex).",
+    "Fase 1.5 completada. La Fase 3 del back-end Express API, autenticacion JWT y motor de riesgo contextual fue completada por Alex.",
     "Test de integracion anadido: backend/tests/phase1.test.js (npm run test:phase1). 24/24 PASS el 2026-12-01; cubre conexion, esquemas, UTM, hashes, conteos, indices 2dsphere, GeoJSON, duplicados, $near y mapeo de campos.",
-    "Siguiente fase tras el cierre: API REST con Express y frontend React."
+    "2026-12-02: Fase 3 completada por Alex; pruebas phase3 1/1 PASS. Kike queda habilitado para comenzar la Fase 4."
   ]
 }
